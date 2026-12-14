@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vibe Music Player</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:linear-gradient(135deg,#1a1033,#0f172a);color:#f1f5f9;min-height:100vh;display:flex;justify-content:center;padding:20px}
+.app{width:100%;max-width:960px;display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:760px){.app{grid-template-columns:1fr}}
+.card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:24px;backdrop-filter:blur(10px)}
+h1{grid-column:1/-1;font-size:1.6rem;text-align:center}
+h1 span{color:#a78bfa}
+.player{text-align:center}
+.cover{width:200px;height:200px;margin:0 auto 18px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:4rem;background:linear-gradient(135deg,#8b5cf6,#ec4899);box-shadow:0 10px 40px rgba(139,92,246,.5)}
+.cover.spin{animation:spin 8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#title{font-size:1.25rem;font-weight:600}
+#artist{color:#94a3b8;margin:4px 0 14px}
+.bars{display:flex;gap:4px;height:30px;align-items:flex-end;justify-content:center;margin-bottom:14px}
+.bars i{width:5px;background:#a78bfa;border-radius:3px;height:4px}
+.bars.on i{animation:eq .8s ease-in-out infinite alternate}
+.bars.on i:nth-child(2n){animation-delay:.2s}.bars.on i:nth-child(3n){animation-delay:.4s}
+@keyframes eq{to{height:30px}}
+.time{display:flex;justify-content:space-between;font-size:.8rem;color:#94a3b8;margin-top:4px}
+input[type=range]{width:100%;accent-color:#a78bfa;cursor:pointer}
+.controls{display:flex;justify-content:center;align-items:center;gap:14px;margin:16px 0}
+button{background:none;border:none;color:#f1f5f9;font-size:1.4rem;cursor:pointer;padding:8px;border-radius:50%;transition:.15s}
+button:hover{background:rgba(255,255,255,.12)}
+button.active{color:#a78bfa}
+#play{background:#8b5cf6;width:60px;height:60px;font-size:1.6rem}
+#play:hover{background:#7c3aed}
+.vol{display:flex;align-items:center;gap:8px;justify-content:center}
+.vol input{width:140px}
+.list h2{font-size:1.1rem;margin-bottom:12px}
+.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tabs button{font-size:.85rem;border:1px solid rgba(255,255,255,.2);border-radius:20px;padding:5px 14px}
+.tabs button.active{background:#8b5cf6;color:#fff;border-color:#8b5cf6}
+#search{width:100%;padding:10px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:rgba(0,0,0,.25);color:#fff;margin-bottom:10px;outline:none}
+ul{list-style:none;max-height:380px;overflow-y:auto}
+li{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;cursor:pointer}
+li:hover{background:rgba(255,255,255,.08)}
+li.cur{background:rgba(139,92,246,.3)}
+li .info{flex:1;min-width:0}
+li .t{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+li .a{font-size:.8rem;color:#94a3b8}
+li button{font-size:1.1rem}
+.upload{display:block;text-align:center;margin-top:12px;padding:10px;border:1px dashed rgba(255,255,255,.3);border-radius:12px;cursor:pointer;font-size:.9rem;color:#cbd5e1}
+.upload:hover{border-color:#a78bfa}
+.empty{color:#94a3b8;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🎵 <span>Vibe</span> Music Player</h1>
+
+  <div class="card player">
+    <div class="cover" id="cover">🎧</div>
+    <div id="title">Select a song</div>
+    <div id="artist">—</div>
+    <div class="bars" id="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <input type="range" id="seek" value="0" min="0" max="100" step="0.1">
+    <div class="time"><span id="cur">0:00</span><span id="dur">0:00</span></div>
+    <div class="controls">
+      <button id="shuffle" title="Shuffle">🔀</button>
+      <button id="prev" title="Previous">⏮</button>
+      <button id="play" title="Play/Pause">▶</button>
+      <button id="next" title="Next">⏭</button>
+      <button id="repeat" title="Repeat">🔁</button>
+    </div>
+    <div class="vol">🔈 <input type="range" id="vol" min="0" max="1" step="0.01" value="0.8"> 🔊</div>
+  </div>
+
+  <div class="card list">
+    <h2>Playlist</h2>
+    <div class="tabs">
+      <button id="tabAll" class="active">All songs</button>
+      <button id="tabFav">❤ Favorites</button>
+    </div>
+    <input id="search" placeholder="Search songs or artists...">
+    <ul id="list"></ul>
+    <label class="upload">＋ Add songs from your device
+      <input type="file" id="file" accept="audio/*" multiple hidden>
+    </label>
+  </div>
+</div>
+
+<audio id="audio"></audio>
+
+<script>
+const base = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-";
+let songs = [
+  {t:"Sunrise Drive",a:"SoundHelix"},{t:"Midnight Groove",a:"SoundHelix"},
+  {t:"Neon Streets",a:"SoundHelix"},{t:"Ocean Breeze",a:"SoundHelix"},
+  {t:"Electric Dreams",a:"SoundHelix"},{t:"Golden Hour",a:"SoundHelix"},
+  {t:"City Lights",a:"SoundHelix"},{t:"Soft Rain",a:"SoundHelix"}
+].map((s,i)=>({id:"s"+i,title:s.t,artist:s.a,src:base+(i+1)+".mp3"}));
+
+const $ = id => document.getElementById(id);
+const audio = $("audio");
+let idx = -1, shuffle = false, repeat = false, showFav = false, query = "";
+let favs = [];
+try { favs = JSON.parse(localStorage.getItem("vibe_favs") || "[]"); } catch(e) {}
+const saveFavs = () => { try { localStorage.setItem("vibe_favs", JSON.stringify(favs)); } catch(e) {} };
+const fmt = s => isNaN(s) ? "0:00" : Math.floor(s/60) + ":" + String(Math.floor(s%60)).padStart(2,"0");
+
+function render() {
+  const ul = $("list"); ul.innerHTML = "";
+  const q = query.toLowerCase();
+  const visible = songs.map((s,i)=>({s,i})).filter(({s})=>
+    (!showFav || favs.includes(s.id)) &&
+    (s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q)));
+  if (!visible.length) { ul.innerHTML = '<div class="empty">No songs found</div>'; return; }
+  visible.forEach(({s,i}) => {
+    const li = document.createElement("li");
+    if (i === idx) li.className = "cur";
+    li.innerHTML = `<span>${i===idx && !audio.paused ? "🔊" : "🎵"}</span>
+      <div class="info"><div class="t"></div><div class="a"></div></div>
+      <button title="Favorite">${favs.includes(s.id) ? "❤️" : "🤍"}</button>`;
+    li.querySelector(".t").textContent = s.title;
+    li.querySelector(".a").textContent = s.artist;
+    li.onclick = () => load(i, true);
+    li.querySelector("button").onclick = e => {
+      e.stopPropagation();
+      favs = favs.includes(s.id) ? favs.filter(x=>x!==s.id) : [...favs, s.id];
+      saveFavs(); render();
+    };
+    ul.appendChild(li);
+  });
+}
+
+function load(i, play) {
+  idx = i;
+  const s = songs[i];
+  audio.src = s.src;
+  $("title").textContent = s.title;
+  $("artist").textContent = s.artist;
+  if (play) audio.play().catch(()=>{});
+  render();
+}
+function next() {
+  if (!songs.length) return;
+  load(shuffle ? Math.floor(Math.random()*songs.length) : (idx+1) % songs.length, true);
+}
+function prev() {
+  if (audio.currentTime > 3) { audio.currentTime = 0; return; }
+  load((idx - 1 + songs.length) % songs.length, true);
+}
+function toggle() {
+  if (idx < 0) { load(0, true); return; }
+  audio.paused ? audio.play() : audio.pause();
+}
+
+audio.onplay = audio.onpause = () => {
+  const on = !audio.paused;
+  $("play").textContent = on ? "⏸" : "▶";
+  $("cover").classList.toggle("spin", on);
+  $("bars").classList.toggle("on", on);
+  render();
+};
+audio.onloadedmetadata = () => $("dur").textContent = fmt(audio.duration);
+audio.ontimeupdate = () => {
+  $("cur").textContent = fmt(audio.currentTime);
+  if (audio.duration) $("seek").value = (audio.currentTime / audio.duration) * 100;
+};
+audio.onended = () => repeat ? (audio.currentTime = 0, audio.play()) : next();
+audio.onerror = () => { if (idx >= 0) $("artist").textContent = "⚠ Could not load this song (check internet)"; };
+
+$("seek").oninput = e => { if (audio.duration) audio.currentTime = (e.target.value/100) * audio.duration; };
+$("vol").oninput = e => audio.volume = e.target.value;
+audio.volume = 0.8;
+$("play").onclick = toggle; $("next").onclick = next; $("prev").onclick = prev;
+$("shuffle").onclick = e => { shuffle = !shuffle; e.currentTarget.classList.toggle("active", shuffle); };
+$("repeat").onclick = e => { repeat = !repeat; e.currentTarget.classList.toggle("active", repeat); };
+$("search").oninput = e => { query = e.target.value; render(); };
+$("tabAll").onclick = () => { showFav = false; $("tabAll").classList.add("active"); $("tabFav").classList.remove("active"); render(); };
+$("tabFav").onclick = () => { showFav = true; $("tabFav").classList.add("active"); $("tabAll").classList.remove("active"); render(); };
+$("file").onchange = e => {
+  [...e.target.files].forEach(f => songs.push({
+    id: "u" + Date.now() + f.name, title: f.name.replace(/\.[^.]+$/, ""),
+    artist: "My device", src: URL.createObjectURL(f)
+  }));
+  render();
+};
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" && e.target.type === "text") return;
+  if (e.code === "Space") { e.preventDefault(); toggle(); }
+  if (e.code === "ArrowRight") next();
+  if (e.code === "ArrowLeft") prev();
+});
+render();
+</script>
+</body>
+</html>
